@@ -1,0 +1,29 @@
+[project]
+name = "personal-assistant"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "ddgs>=9.16.0",
+    "duckduckgo-search>=8.1.1",
+    "langchain>=1.4.2",
+    "langchain-community>=0.4.2",
+    "langchain-ollama>=1.1.0",
+    "langgraph>=1.2.12",
+    "livekit-wakeword[eval,export,train]>=0.2.1",
+    "openai-whisper>=20250625",
+    "piper-tts>=1.8.0",
+    "pyaudio>=0.2.14",
+    "pydantic>=2.13.5",
+    "pydantic-settings>=2.15.0",
+    "pymupdf>=1.28.2",
+    "silero-vad>=6.2.3",
+]
+
+[project.scripts]
+personal-assistant = "personal_assistant:main"
+
+[build-system]
+requires = ["uv_build>=0.12.13,<0.13.0"]
+build-backend = "uv_build"
