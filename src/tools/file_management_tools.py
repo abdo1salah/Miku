@@ -3,6 +3,7 @@ from pathlib import Path
 from langchain_core.tools import tool
 from langchain_community.tools import DuckDuckGoSearchResults
 from tools.pdf_tool import pdf_to_ocr
+from tools.image_tool import image_to_ocr
 
 def _resolve_path(path_str: str) -> Path:
     """Expands user tilde and resolves path against the current working directory."""
@@ -156,6 +157,7 @@ FILE_TOOLS = [
     read_file,
     write_file,
     pdf_to_ocr,
+    image_to_ocr,
     DuckDuckGoSearchResults(),
 ]
 tools_by_name = {tool.name: tool for tool in FILE_TOOLS}

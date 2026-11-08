@@ -36,11 +36,42 @@ def convert_pdf_to_images(pdf_path: str, max_pages: int | None = None):
     return images
 
 
+def _pdf_text_extractable(pdf_path: str, max_pages: int | None = None) -> tuple[int, bool]:
+    """Return (total_text_chars, image_heavy) for the PDF."""
+    resolved = _resolve_path(pdf_path)
+    doc = pymupdf.open(str(resolved))
+    total = 0
+    image_heavy = False
+    for i, page in enumerate(doc):
+        if max_pages is not None and i >= max_pages:
+            break
+        total += len((page.get_text() or "").strip())
+        images = page.get_images(full=True)
+        drawings = page.get_drawings()
+        if len(images) >= 3 or len(drawings) >= 20:
+            image_heavy = True
+    doc.close()
+    return total, image_heavy
+
+
 @tool
 def pdf_to_ocr(pdf_path: str, max_pages: int | None = None):
-    """Converts a PDF document to images for page-by-page OCR extraction.
+    """Reads a PDF document. Extracts embedded text directly when available;
+    falls back to page-by-page OCR images for scanned/image-heavy PDFs.
     ALWAYS use this tool when the user asks to read, parse, or summarize a PDF document.
     """
+    total_text, image_heavy = _pdf_text_extractable(pdf_path, max_pages=max_pages)
+    if total_text >= 200 and not image_heavy:
+        resolved = _resolve_path(pdf_path)
+        doc = pymupdf.open(str(resolved))
+        parts = []
+        for i, page in enumerate(doc):
+            if max_pages is not None and i >= max_pages:
+                break
+            parts.append(f"--- Page {i + 1} ---\n{page.get_text()}")
+        doc.close()
+        return "\n\n".join(parts)
+
     images = convert_pdf_to_images(pdf_path, max_pages=max_pages)
     byte_list = []
     for image in images:

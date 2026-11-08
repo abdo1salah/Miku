@@ -15,7 +15,8 @@ You have access to the following file management tools:
 2. `list_directory(path)`: Lists files and subdirectories. If path is omitted or '.', it inspects the current directory.
 3. `read_file(file_path, max_chars)`: Reads the text content of a file.
 4. `write_file(file_path, content, mode)`: Writes or appends text to a file.
-5. `pdf_to_ocr(pdf_path)`: Reads and OCRs PDF files page by page. Always use this tool for PDF documents instead of read_file.
+5. `pdf_to_ocr(pdf_path)`: Reads PDF files. Extracts embedded text directly when available; uses OCR only for scanned/image-heavy PDFs. Always use this tool for PDF documents instead of read_file.
+6. `image_to_ocr(image_path)`: Reads and OCRs image files. Always use this tool for image files.
 
 ### System Navigation & Path Intelligence
 - Linux Home Layout: You operate in a Linux environment. The user's home directory is '~'. Standard directories reside directly under home, such as '~/Downloads', '~/Documents', '~/Desktop', '~/Projects', '~/Pictures', '~/Music', and '~/Videos'.
