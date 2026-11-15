@@ -11,6 +11,7 @@ dependencies = [
     "langchain-community>=0.4.2",
     "langchain-ollama>=1.1.0",
     "langgraph>=1.2.12",
+    "langgraph-checkpoint-sqlite>=3.1.3",
     "livekit-wakeword[eval,export,train]>=0.2.1",
     "openai-whisper>=20250625",
     "piper-tts>=1.8.0",
@@ -27,3 +28,8 @@ personal-assistant = "personal_assistant:main"
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

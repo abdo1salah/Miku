@@ -19,10 +19,16 @@ def tool_node(state: MessagesState):
     return {"messages": result}
 
 
+MAX_TOOL_ITERATIONS = 10
+
 def should_continue(state: MessagesState) -> Literal["tools", END]:
     """Decide if we should continue the loop or stop based upon whether the LLM made a tool call"""
     messages = state.messages if hasattr(state, "messages") else state["messages"]
     last_message = messages[-1]
+    llm_calls = state.llm_calls if hasattr(state, "llm_calls") else state.get("llm_calls", 0)
+
+    if llm_calls >= MAX_TOOL_ITERATIONS:
+        return END
 
     # If the LLM makes a tool call, then perform an action
     if getattr(last_message, "tool_calls", None):

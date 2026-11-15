@@ -1,4 +1,6 @@
-from langgraph.checkpoint.memory import InMemorySaver
+import sqlite3
+from pathlib import Path
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import StateGraph, START, END
 from agent.model_node import model_node
 from agent.state import MessagesState
@@ -15,5 +17,8 @@ agent_builder.add_edge(START, "model")
 agent_builder.add_conditional_edges("model", should_continue, ["tools", END])
 agent_builder.add_conditional_edges("ocr", should_loop_ocr, ["ocr", "model"])
 agent_builder.add_conditional_edges("tools", should_loop_ocr, ["ocr", "model"])
-checkpointer = InMemorySaver()
+_DB_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "checkpoints.db"
+_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+_conn = sqlite3.connect(str(_DB_PATH), check_same_thread=False)
+checkpointer = SqliteSaver(_conn)
 agent_graph = agent_builder.compile(checkpointer=checkpointer)

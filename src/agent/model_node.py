@@ -5,8 +5,6 @@ from agent.prompts import SYSTEM_PROMPT
 from agent.state import MessagesState
 from tools.file_management_tools import FILE_TOOLS
 
-from langchain_community.tools import DuckDuckGoSearchResults
-
 
 llm = get_chat_model().bind_tools(FILE_TOOLS)
 
@@ -22,9 +20,11 @@ def model_node(state: MessagesState):
         for phrase in ["confirm", "would you like", "should i", "do you want", "are you sure"]
     )
     
+    current_calls = getattr(state, "llm_calls", 0) if hasattr(state, "llm_calls") else state.get("llm_calls", 0)
     return {
         "messages": [response],
         "awaiting_reply": is_question,
+        "llm_calls": current_calls + 1,
     }
 
 

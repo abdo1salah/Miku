@@ -32,6 +32,11 @@ class Settings(BaseSettings):
 
     # Wake Word Settings
     wakeword_provider: str = Field(default="livekit")
+
+    # Conversation timing
+    followup_initial_seconds: float = Field(default=6.0)
+    followup_awaiting_reply_seconds: float = Field(default=8.0)
+    followup_default_seconds: float = Field(default=4.0)
     wakeword_model_path: Path = Field(
         default=PROJECT_ROOT / "models" / "miku.onnx"
     )

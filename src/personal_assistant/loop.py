@@ -1,5 +1,7 @@
 import collections
 import contextlib
+import re
+import threading
 import io
 import os
 import time
@@ -31,7 +33,7 @@ def suppress_c_stderr():
         os.close(old_stderr)
 
 
-def play_audio(wav_bytes: bytes, pa: pyaudio.PyAudio):
+def play_audio(wav_bytes: bytes, pa: pyaudio.PyAudio, stop_event: threading.Event | None = None):
     """Plays in-memory WAV audio bytes through the default speakers."""
     with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
         out_stream = pa.open(
@@ -41,11 +43,34 @@ def play_audio(wav_bytes: bytes, pa: pyaudio.PyAudio):
             output=True,
         )
         try:
-            # Send all audio frames to the speakers
-            out_stream.write(wf.readframes(wf.getnframes()))
+            frames = wf.readframes(1024)
+            while frames and not (stop_event and stop_event.is_set()):
+                out_stream.write(frames)
+                frames = wf.readframes(1024)
         finally:
             out_stream.stop_stream()
             out_stream.close()
+
+
+def play_with_barge_in(wav_bytes: bytes, pa: pyaudio.PyAudio, stream, vad):
+    """Plays audio while monitoring the mic; stops early if the user speaks."""
+    stop_event = threading.Event()
+    thread = threading.Thread(target=play_audio, args=(wav_bytes, pa, stop_event), daemon=True)
+    thread.start()
+    speech_counter = 0
+    start = time.time()
+    while thread.is_alive():
+        try:
+            chunk = stream.read(CHUNK, exception_on_overflow=False)
+        except Exception:
+            break
+        if time.time() - start > 0.4 and vad.is_speech(chunk):
+            speech_counter += 1
+            if speech_counter >= 3:
+                stop_event.set()
+        else:
+            speech_counter = 0
+    thread.join()
 
 
 def main():
@@ -77,7 +102,6 @@ def main():
     tts_model = get_tts_model(settings=settings)
     wakeword_model = get_wakeword_model(settings=settings)
     threshold = settings.wakeword_threshold
-    pa = pyaudio.PyAudio()
 
     wake_wordk_detected = False
     # ---------------------------------------------------------
@@ -126,10 +150,10 @@ def main():
                     print("\n✨ [Wake Word Detected!] 'Miku' recognized.")
                     wake_wordk_detected = True
                     audio_bytes = tts_model.synthesize_to_bytes("hello")
-                    play_audio(audio_bytes, p)
+                    play_with_barge_in(audio_bytes, p, stream, vad)
                     pre_speech_buffer.clear()
                     wakeword_model.reset()
-                    followup_deadline = time.time() + 6.0  # 6s window to speak initial query
+                    followup_deadline = time.time() + settings.followup_initial_seconds  # initial query window
                     print("🎤 [Listening for your request...]")
                 else:
                     # Keep short pre-speech rolling buffer
@@ -174,9 +198,12 @@ def main():
                             print("-" * 40)
 
                             print("[TTS] Synthesizing response...")
-                            audio_bytes = tts_model.synthesize_to_bytes(result)
-                            print("[TTS] Playing response...")
-                            play_audio(audio_bytes, p)
+                            sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", result) if s.strip()]
+                            if not sentences:
+                                sentences = [result]
+                            for sentence in sentences:
+                                audio_bytes = tts_model.synthesize_to_bytes(sentence)
+                                play_with_barge_in(audio_bytes, p, stream, vad)
 
                             # Clear buffers after speaking so Miku doesn't hear herself
                             pre_speech_buffer.clear()
@@ -187,11 +214,11 @@ def main():
                             if awaiting_reply or "?" in result:
                                 print("🎤 [Awaiting confirmation/reply... Speak directly without saying wake word! (8s window)]")
                                 wake_wordk_detected = True
-                                followup_deadline = time.time() + 8.0
+                                followup_deadline = time.time() + settings.followup_awaiting_reply_seconds
                             else:
                                 print("🎤 [Follow-up window open for 4 seconds...]")
                                 wake_wordk_detected = True
-                                followup_deadline = time.time() + 4.0
+                                followup_deadline = time.time() + settings.followup_default_seconds
 
                             # Reset audio capture state for next phrase
                             is_speaking = False
