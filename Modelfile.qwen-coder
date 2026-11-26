@@ -1,2 +1,0 @@
-FROM hf.co/ManniX-ITA/Qwen3.6-27B-A3B-Coder-MTP-GGUF:Q3_K_S
-PARAMETER num_ctx 131072

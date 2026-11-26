@@ -1,10 +1,29 @@
 # Python-generated files
 __pycache__/
-*.py[oc]
+*.py[cod]
 build/
 dist/
 wheels/
-*.egg-info
+*.egg-info/
 
 # Virtual environments
-.venv
+.venv/
+venv/
+
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+secrets.env
+
+# Runtime state (checkpoints, memory, caches)
+data/
+*.db
+*.db-shm
+*.db-wal
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Downloaded local speech models
+models/

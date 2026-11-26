@@ -1,0 +1,33 @@
+Miku
+====
+
+Copyright (c) 2026 Miku contributors
+
+The source code in this repository is licensed under the MIT License. See
+LICENSE for the full text.
+
+Bundled asset
+-------------
+
+`src/personal_assistant/assets/models/miku.onnx` and `meeku_lite.onnx` are
+custom wake-word models trained for this project. The training notebook is
+included at `notebooks/train_miku_wakeword.ipynb`. If you redistribute a model
+trained with third-party tools, follow the license of those tools as well.
+
+Downloaded models
+-----------------
+
+`personal-assistant download-models` downloads third-party speech models. They
+are not part of this repository and remain under their upstream licenses:
+
+- OpenAI Whisper (`base.en.pt`): https://github.com/openai/whisper
+- Piper (`en_US-lessac-medium.onnx` and voice config):
+  https://github.com/rhasspy/piper and https://huggingface.co/rhasspy/piper-voices
+
+Third-party Python packages
+---------------------------
+
+Miku depends on open-source packages including LangChain, LangGraph, Rich,
+Questionary, PyMuPDF, Silero VAD, LiveKit Wakeword, OpenAI Whisper, and Piper.
+Their licenses are available in the installed distributions and in their
+upstream repositories.

@@ -1,15 +1,30 @@
 [project]
 name = "personal-assistant"
 version = "0.1.0"
-description = "Add your description here"
+description = "Miku: a voice-first local AI personal assistant with pluggable LLM providers."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+keywords = ["ai", "assistant", "voice", "langgraph", "ocr", "whisper", "piper"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "ddgs>=9.16.0",
     "duckduckgo-search>=8.1.1",
+    "httpx>=0.27.0",
     "langchain>=1.4.2",
+    "langchain-anthropic>=1.7.13",
     "langchain-community>=0.4.2",
     "langchain-ollama>=1.1.0",
+    "langchain-openai>=1.8.5",
     "langgraph>=1.2.12",
     "langgraph-checkpoint-sqlite>=3.1.3",
     "livekit-wakeword[eval,export,train]>=0.2.1",
@@ -19,8 +34,12 @@ dependencies = [
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "pymupdf>=1.28.2",
+    "questionary>=2.1.1",
     "silero-vad>=6.2.3",
 ]
+
+[project.optional-dependencies]
+faster-whisper = ["faster-whisper>=1.1.0"]
 
 [project.scripts]
 personal-assistant = "personal_assistant:main"
@@ -32,4 +51,26 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff>=0.9.0",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-m 'not integration'"
+markers = [
+    "integration: requires a live model provider, network access, or local speech models",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/manual/*" = ["F401", "E402"]
+"src/personal_assistant/cli.py" = ["B008"]

@@ -1,0 +1,43 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                  │
+│    __  __ ___ _  __ _   _                                                                        │
+│   |  \/  |_ _| |/ /| | | |                                                                       │
+│   | |\/| || || ' < | |_| |                                                                       │
+│   |_|  |_|___|_|\_\ \___/                                                                        │
+│                                                                                                  │
+│   AI provider setup                                                                              │
+│   Configure hosted models or keep everything local.                                              │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────────── Current setup ──────────────────────────────────────────╮
+│                                                                                                  │
+│  Chat provider   NVIDIA NIM                                                                      │
+│  Chat model      nvidia/nemotron-3.5-bolt-e4b                                                    │
+│  API key         configured                                                                      │
+│  OCR provider    NVIDIA NIM                                                                      │
+│  OCR model       nvidia/nemotron-3.5-super-vl-120b-a12b                                          │
+│  Config          ~/.config/miku/config.json                                                      │
+│  Secrets         ~/.config/miku/secrets.env                                                      │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Choose a provider
+  Local
+    Ollama (local)
+    LM Studio (local)
+  Cloud
+  > NVIDIA NIM
+    OpenAI
+    Anthropic
+    Google Gemini
+    Groq
+    OpenRouter
+    DeepSeek
+    Mistral AI
+    xAI Grok
+    Together AI
+    Fireworks AI
+  Other
+    Custom OpenAI-compatible
+
+> Use arrow keys, type to search, Enter to select

@@ -1,22 +1,25 @@
 import collections
 import contextlib
-import re
-import threading
 import io
 import os
+import re
+import threading
 import time
 import wave
+
 import numpy as np
 import pyaudio
-
-from stt.model import get_stt_model
-from vad.vad import get_vad_model
-from tts.model import get_tts_model
-from wakeword.wakeword import get_wakeword_model
-from personal_assistant.config import Settings
-from agent.graph import agent_graph
-from agent.state import MessagesState
 from langchain_core.messages import HumanMessage
+
+from personal_assistant.agent.graph import agent_graph
+from personal_assistant.agent.graph import session_config as make_session_config
+from personal_assistant.agent.state import MessagesState
+from personal_assistant.config import Settings
+from personal_assistant.speech_text import shorten_for_speech
+from personal_assistant.stt.model import get_stt_model
+from personal_assistant.tts.model import get_tts_model
+from personal_assistant.vad.vad import get_vad_model
+from personal_assistant.wakeword.wakeword import get_wakeword_model
 
 
 @contextlib.contextmanager
@@ -33,47 +36,134 @@ def suppress_c_stderr():
         os.close(old_stderr)
 
 
+_playback_lock = threading.Lock()
+_active_stop_event: threading.Event | None = None
+_active_playback_thread: threading.Thread | None = None
+_active_out_stream = None
+
+
+def stop_active_playback(timeout: float = 1.0) -> None:
+    """Signals the current playback to stop and waits briefly for it to exit."""
+    global _active_stop_event, _active_playback_thread, _active_out_stream
+    with _playback_lock:
+        event = _active_stop_event
+        thread = _active_playback_thread
+        out_stream = _active_out_stream
+    if event is not None:
+        event.set()
+    if out_stream is not None:
+        try:
+            out_stream.abort()
+        except Exception:
+            pass
+    if thread is not None and thread.is_alive():
+        thread.join(timeout=timeout)
+
+
 def play_audio(wav_bytes: bytes, pa: pyaudio.PyAudio, stop_event: threading.Event | None = None):
     """Plays in-memory WAV audio bytes through the default speakers."""
-    with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
-        out_stream = pa.open(
-            format=pa.get_format_from_width(wf.getsampwidth()),
-            channels=wf.getnchannels(),
-            rate=wf.getframerate(),
-            output=True,
-        )
-        try:
+    global _active_out_stream
+    out_stream = None
+    try:
+        with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+            out_stream = pa.open(
+                format=pa.get_format_from_width(wf.getsampwidth()),
+                channels=wf.getnchannels(),
+                rate=wf.getframerate(),
+                output=True,
+            )
+            with _playback_lock:
+                _active_out_stream = out_stream
             frames = wf.readframes(1024)
             while frames and not (stop_event and stop_event.is_set()):
-                out_stream.write(frames)
+                try:
+                    out_stream.write(frames)
+                except OSError:
+                    break
                 frames = wf.readframes(1024)
-        finally:
-            out_stream.stop_stream()
-            out_stream.close()
+    except OSError:
+        pass
+    finally:
+        if out_stream is not None:
+            if stop_event and stop_event.is_set():
+                try:
+                    out_stream.abort()
+                except Exception:
+                    pass
+            try:
+                out_stream.stop_stream()
+            except Exception:
+                pass
+            try:
+                out_stream.close()
+            except Exception:
+                pass
+            with _playback_lock:
+                if _active_out_stream is out_stream:
+                    _active_out_stream = None
 
 
-def play_with_barge_in(wav_bytes: bytes, pa: pyaudio.PyAudio, stream, vad):
-    """Plays audio while monitoring the mic; stops early if the user speaks."""
-    stop_event = threading.Event()
-    thread = threading.Thread(target=play_audio, args=(wav_bytes, pa, stop_event), daemon=True)
-    thread.start()
-    speech_counter = 0
-    start = time.time()
-    while thread.is_alive():
-        try:
-            chunk = stream.read(CHUNK, exception_on_overflow=False)
-        except Exception:
+def speak_response(
+    sentences: list[str],
+    tts_model,
+    pa: pyaudio.PyAudio,
+    stream,
+    vad,
+    chunk_size: int = 1280,
+    barge_in_threshold: float | None = None,
+) -> tuple[bool, list[bytes]]:
+    """Plays sentences while monitoring the mic.
+
+    Returns (interrupted, captured_frames). If interrupted, captured_frames
+    contains the audio that triggered the barge-in so it can be transcribed.
+    """
+    global _active_stop_event, _active_playback_thread
+
+    captured_frames: list[bytes] = []
+    interrupted = False
+
+    for sentence in sentences:
+        audio_bytes = tts_model.synthesize_to_bytes(sentence)
+        stop_event = threading.Event()
+        thread = threading.Thread(
+            target=play_audio, args=(audio_bytes, pa, stop_event), daemon=True
+        )
+        with _playback_lock:
+            _active_stop_event = stop_event
+            _active_playback_thread = thread
+        thread.start()
+
+        speech_counter = 0
+        start = time.time()
+        while thread.is_alive():
+            try:
+                chunk = stream.read(chunk_size, exception_on_overflow=False)
+            except Exception as e:
+                print(f"[Barge-in] Microphone read failed: {e}")
+                break
+
+            if time.time() - start > 0.2 and vad.is_speech(chunk, threshold=barge_in_threshold):
+                speech_counter += 1
+                captured_frames.append(chunk)
+                if speech_counter >= 3:
+                    stop_event.set()
+                    interrupted = True
+                    break
+            else:
+                speech_counter = 0
+
+        thread.join()
+        with _playback_lock:
+            _active_stop_event = None
+            _active_playback_thread = None
+        if interrupted:
             break
-        if time.time() - start > 0.4 and vad.is_speech(chunk):
-            speech_counter += 1
-            if speech_counter >= 3:
-                stop_event.set()
-        else:
-            speech_counter = 0
-    thread.join()
+
+    return interrupted, captured_frames
 
 
-def main():
+def main(session_id: str = "miku_voice_session"):
+    session_config = make_session_config(session_id)
     # ---------------------------------------------------------
     # 1. Audio Stream Parameters
     # ---------------------------------------------------------
@@ -150,7 +240,7 @@ def main():
                     print("\n✨ [Wake Word Detected!] 'Miku' recognized.")
                     wake_wordk_detected = True
                     audio_bytes = tts_model.synthesize_to_bytes("hello")
-                    play_with_barge_in(audio_bytes, p, stream, vad)
+                    play_audio(audio_bytes, p)
                     pre_speech_buffer.clear()
                     wakeword_model.reset()
                     followup_deadline = time.time() + settings.followup_initial_seconds  # initial query window
@@ -191,9 +281,22 @@ def main():
 
                             # Invoke agent graph with thread memory
                             state = MessagesState(messages=[HumanMessage(content=transcription)])
-                            session_config = {"configurable": {"thread_id": "miku_voice_session"}}
-                            response = agent_graph.invoke(state, config=session_config)
-                            result = response["messages"][-1].content
+                            try:
+                                response = agent_graph.invoke(state, config=session_config)
+                            except Exception as exc:
+                                print(f"[AGENT] Error: {exc}")
+                                print("-" * 40)
+                                pre_speech_buffer.clear()
+                                wakeword_model.reset()
+                                is_speaking = False
+                                recorded_frames = []
+                                silence_counter = 0
+                                wake_wordk_detected = False
+                                followup_deadline = None
+                                continue
+                            result = shorten_for_speech(
+                                response["messages"][-1].content
+                            )
                             print(f"[AGENT]: {result}")
                             print("-" * 40)
 
@@ -201,13 +304,28 @@ def main():
                             sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", result) if s.strip()]
                             if not sentences:
                                 sentences = [result]
-                            for sentence in sentences:
-                                audio_bytes = tts_model.synthesize_to_bytes(sentence)
-                                play_with_barge_in(audio_bytes, p, stream, vad)
+                            interrupted, captured_frames = speak_response(
+                                sentences,
+                                tts_model,
+                                p,
+                                stream,
+                                vad,
+                                chunk_size=CHUNK,
+                                barge_in_threshold=settings.barge_in_threshold,
+                            )
 
                             # Clear buffers after speaking so Miku doesn't hear herself
                             pre_speech_buffer.clear()
                             wakeword_model.reset()
+
+                            if interrupted:
+                                print("🎤 [Barge-in] Interrupted. Listening for your request...")
+                                wake_wordk_detected = True
+                                is_speaking = True
+                                recorded_frames = captured_frames
+                                silence_counter = 0
+                                followup_deadline = None
+                                continue
 
                             # Inspect agent state: did Miku ask a question or confirmation?
                             awaiting_reply = response.get("awaiting_reply", False)
@@ -232,9 +350,20 @@ def main():
     except KeyboardInterrupt:
         print("\nStopping microphone stream...")
     finally:
-        stream.stop_stream()
-        stream.close()
-        p.terminate()
+        stop_active_playback()
+        with suppress_c_stderr():
+            try:
+                stream.stop_stream()
+            except Exception:
+                pass
+            try:
+                stream.close()
+            except Exception:
+                pass
+            try:
+                p.terminate()
+            except Exception:
+                pass
         print("Microphone closed cleanly.")
 
 
